@@ -19,6 +19,6 @@ Use `create_issue` for a new ticket. To comment, pass `id` and `notes` to `updat
 
 Use `link_issues` for a relation between tickets. Check its direction from `issue_id` to `target_issue_id`. Use the returned `relation_id` with `unlink_issues` to remove that relation.
 
-Use `link_changeset` with `issue_id` and `revision` for a commit Redmine has already fetched. Supply the repository's project or repository identifier if the revision is ambiguous. Linking leaves the issue status unchanged.
+Use `link_changeset` with `issue_id` and `revision` for a commit Redmine has already fetched. Supply the repository's project or repository identifier if the revision is ambiguous. Linking leaves the issue status unchanged. A `not found` result usually means Redmine has not fetched the commit yet. Once fetched, a commit whose message references the issue is linked automatically, so check `changesets` before linking.
 
 After an uncertain write, check the current state before retrying to avoid duplicate tickets or comments.
