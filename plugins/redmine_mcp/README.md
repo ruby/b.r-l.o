@@ -2,6 +2,10 @@
 
 This plugin adds a [Model Context Protocol](https://modelcontextprotocol.io/) endpoint to Redmine so that AI coding agents (Claude Code, Claude.ai, and other MCP clients) can search, read, create and update issues and read wiki pages.
 
+## Installation
+
+Place this plugin in `plugins/redmine_mcp`. When installing or upgrading the plugin, run `bundle install` from the Redmine root to install the `mcp` gem, then restart Redmine.
+
 ## Endpoint
 
 ```
@@ -32,6 +36,10 @@ claude mcp add --transport http bugs-ruby https://bugs.ruby-lang.org/mcp \
 ```
 
 Any other MCP client: configure a Streamable HTTP server with URL `https://bugs.ruby-lang.org/mcp` and the header above.
+
+## Redmine skill
+
+The server publishes the [Redmine skill](skills/redmine/SKILL.md) through the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview). It explains how to trace a discussion, edit a comment and link issues or commits. With the same Redmine API key, clients can discover the skill with `skills/list`, get its manifest with `skills/get` and read `skill://redmine/SKILL.md` with `resources/read`.
 
 ## Tools
 

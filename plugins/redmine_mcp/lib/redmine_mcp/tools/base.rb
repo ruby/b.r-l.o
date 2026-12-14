@@ -1,28 +1,30 @@
 # frozen_string_literal: true
 
+require 'mcp'
+
 module RedmineMcp
   module Tools
-    class Base
-      class << self
-        def tool_name(value = nil)
-          @tool_name = value if value
-          @tool_name
-        end
-
-        def description(value = nil)
-          @description = value if value
-          @description
-        end
-
-        def input_schema(value = nil)
-          @input_schema = value if value
-          @input_schema || {type: 'object', properties: {}}
-        end
-
-        def definition
-          {name: tool_name, description: description, inputSchema: input_schema}
-        end
+    class Base < MCP::Tool
+      # Run the tool as the authenticated Redmine user and format its MCP response.
+      def self.call(server_context:, **arguments)
+        data = new(User.current).call(arguments.deep_stringify_keys)
+        text = data.is_a?(String) ? data : JSON.pretty_generate(data)
+        MCP::Tool::Response.new([{type: 'text', text: text}])
+      rescue ToolError => e
+        tool_error(e.message)
+      rescue ActiveRecord::RecordNotFound
+        tool_error('Not found or not visible to you')
+      rescue ::Unauthorized
+        tool_error('You are not allowed to perform this action')
+      rescue StandardError => e
+        Rails.logger.error("[redmine_mcp] #{e.class.name}: #{e.message}\n  #{e.backtrace&.first(10)&.join("\n  ")}")
+        tool_error('Internal error')
       end
+
+      def self.tool_error(message)
+        MCP::Tool::Response.new([{type: 'text', text: message}], error: true)
+      end
+      private_class_method :tool_error
 
       attr_reader :user
 

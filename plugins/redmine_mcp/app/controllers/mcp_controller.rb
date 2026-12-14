@@ -14,7 +14,7 @@ class McpController < ApplicationController
 
   def handle
     unless request.media_type == 'application/json'
-      render json: RedmineMcp::JsonRpc.error_response(nil, -32700, 'Content-Type must be application/json'), status: :bad_request
+      render json: RedmineMcp::Server.parse_error('Content-Type must be application/json'), status: :bad_request
       return
     end
 

@@ -25,9 +25,5 @@ module RedmineMcp
         GetWikiPage
       ]
     end
-
-    def self.find(name)
-      all.detect {|tool| tool.tool_name == name}
-    end
   end
 end

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'digest'
 require_relative '../../../../test/test_helper'
 
 class McpEndpointTest < Redmine::IntegrationTest
@@ -99,11 +100,66 @@ class McpEndpointTest < Redmine::IntegrationTest
     assert_equal '2025-06-18', result['protocolVersion']
     assert_equal 'redmine-mcp', result['serverInfo']['name']
     assert result['capabilities'].key?('tools')
+    assert result['capabilities'].key?('resources')
+    assert_equal({}, result.dig('capabilities', 'extensions', 'io.modelcontextprotocol/skills'))
   end
 
   def test_initialize_with_unsupported_protocol_version_offers_latest
     result = rpc('initialize', {'protocolVersion' => '1999-01-01'})['result']
     assert_equal RedmineMcp::Server::PROTOCOL_VERSIONS.first, result['protocolVersion']
+  end
+
+  def test_discover_skills
+    meta = {
+      'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+      'io.modelcontextprotocol/clientInfo' => {name: 'test', version: '1'},
+      'io.modelcontextprotocol/clientCapabilities' => {}
+    }
+    result = rpc('server/discover', {'_meta' => meta}).fetch('result')
+    assert_includes result['supportedVersions'], '2026-07-28'
+    assert result['capabilities'].key?('resources')
+    assert_equal({}, result.dig('capabilities', 'extensions', 'io.modelcontextprotocol/skills'))
+
+    listing = rpc('skills/list', {'_meta' => meta}).fetch('result')
+    assert_equal 'complete', listing['resultType']
+    assert_includes listing['skills'].pluck('uri'), 'skill://redmine/SKILL.md'
+  end
+
+  def test_redmine_skill
+    uri = 'skill://redmine/SKILL.md'
+    source = File.binread(File.expand_path('../../skills/redmine/SKILL.md', __dir__))
+    skill = rpc('skills/list').dig('result', 'skills').find {|entry| entry['uri'] == uri}
+    assert_equal 'redmine', skill.dig('frontmatter', 'name')
+    assert_equal YAML.safe_load(source), skill['frontmatter']
+    manifest = skill['resources'].find {|entry| entry['uri'] == uri}
+    assert_equal source.bytesize, manifest['size']
+    assert_equal "sha256:#{Digest::SHA256.hexdigest(source)}", manifest['digest']
+    assert_equal skill, rpc('skills/get', {'uri' => uri}).dig('result', 'skill')
+
+    resource = rpc('resources/list').dig('result', 'resources').find {|entry| entry['uri'] == uri}
+    assert_equal skill.dig('frontmatter', 'description'), resource['description']
+    assert_equal 'text/markdown', resource['mimeType']
+    content = rpc('resources/read', {'uri' => uri}).dig('result', 'contents', 0)
+    assert_equal uri, content['uri']
+    assert_equal source, content['text'].b
+  end
+
+  def test_skill_requires_authentication
+    mcp_post({jsonrpc: '2.0', id: 1, method: 'skills/list'}, key: nil)
+    assert_response :unauthorized
+    mcp_post({jsonrpc: '2.0', id: 1, method: 'resources/read', params: {uri: 'skill://redmine/SKILL.md'}}, key: 'wrong-key')
+    assert_response :unauthorized
+  end
+
+  def test_batch_omits_notifications
+    mcp_post([{jsonrpc: '2.0', id: 1, method: 'ping'},
+              {jsonrpc: '2.0', method: 'notifications/initialized'},
+              {jsonrpc: '2.0', id: 2, method: 'skills/list'}])
+    assert_response :success
+    results = JSON.parse(response.body)
+    assert_equal [1, 2], results.map {|result| result['id']}
+    assert_equal({}, results.first['result'])
+    assert_includes results.last.dig('result', 'skills').pluck('uri'), 'skill://redmine/SKILL.md'
   end
 
   def test_tools_list
